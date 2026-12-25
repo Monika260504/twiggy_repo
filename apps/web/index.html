@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Genie — Twiggy AI Food Agent</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; display: grid; grid-template-columns: 2fr 1fr; height: 100vh; }
+    .panel { padding: 20px; display: flex; flex-direction: column; border-right: 1px solid #1e293b; }
+    .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { padding: 10px 14px; border-radius: 10px; max-width: 85%; line-height: 1.4; }
+    .user { align-self: flex-end; background: #f97316; color: #fff; }
+    .bot { align-self: flex-start; background: #1e293b; }
+    .tool { font-size: 12px; color: #94a3b8; font-family: monospace; background: #020617; padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+    form { display: flex; gap: 8px; margin-top: 12px; }
+    input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: #fff; }
+    button { padding: 10px 16px; border: none; border-radius: 8px; background: #f97316; color: #fff; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h2>🧞 Genie Chat (Twiggy MCP)</h2>
+    <div id="messages" class="messages">
+      <div class="msg bot">Hi! I'm Genie. Tell me what you're craving, your budget, or spice level — I'll check your diet & allergens before adding anything to cart.</div>
+    </div>
+    <form id="chatForm">
+      <input id="prompt" placeholder="e.g. Order something spicy under ₹300..." />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+  <div class="panel" style="border-right: none;">
+    <h3>🛒 Live Cart</h3>
+    <div id="cart">No items yet. Click "Refresh Cart" after connecting your API token.</div>
+    <button style="margin-top: 12px;" onclick="loadCart()">Refresh Cart</button>
+  </div>
+  <script>
+    const API = "http://localhost:8000";
+    let TOKEN = "";
+    async function ensureToken() {
+      if (TOKEN) return TOKEN;
+      const res = await fetch(`${API}/api/eval/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 })
+      });
+      const data = await res.json();
+      TOKEN = data.token;
+      return TOKEN;
+    }
+    async function loadCart() {
+      const token = await ensureToken();
+      const res = await fetch(`${API}/api/cart`, { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json();
+      document.getElementById("cart").innerHTML = data.items?.length
+        ? data.items.map(i => `<div>${i.quantity}x ${i.name} — ₹${i.line_total}</div>`).join("") + `<hr><strong>Total: ₹${data.total_amount}</strong>`
+        : "Cart is empty.";
+    }
+    document.getElementById("chatForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("prompt");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      const msgs = document.getElementById("messages");
+      msgs.innerHTML += `<div class="msg user">${text}</div>`;
+      const token = await ensureToken();
+      const res = await fetch(`${API}/api/restaurants`, { headers: { Authorization: `Bearer ${token}` } });
+      const rests = await res.json();
+      const top = rests.slice(0, 3).map(r => `${r.name} (${r.cuisine}, ⭐ ${r.rating}, ~${r.estimated_eta_minutes}m)`).join("<br>");
+      msgs.innerHTML += `<div class="msg bot">Top matches for your profile:<br>${top}<div class="tool">Tool trace: GET /api/restaurants (${rests.length} results)</div></div>`;
+      msgs.scrollTop = msgs.scrollHeight;
+    };
+  </script>
+</body>
+</html>
